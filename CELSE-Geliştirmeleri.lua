@@ -6,7 +6,7 @@ local manifest = {
   id = 'ferhat.celse-gelistirmeleri',
   name = 'CELSE Geliştirmeleri',
   author = 'Ferhat',
-  version = '1.0.3',
+  version = '1.0.4',
   minApiVersion = 6,
   testedApiVersion = 8,
   homepage = 'https://github.com/ferhatbkr/sandfly-scripts',
@@ -370,7 +370,7 @@ local function isExpandedAccordion(parent, item)
   if nextSib == nil then
     return false
   end
-  return (not nextSib.clickable) and ((nextSib.childCount or 0) > 0)
+  return ((not nextSib.clickable) or (not nextSib.enabled)) and ((nextSib.childCount or 0) > 0)
 end
 
 local function isNotificationListRow(item, parent)
@@ -1025,6 +1025,30 @@ local function handleFocus(item, text)
     end
     if cleaned ~= '' and cleaned ~= trim(t) then
       return cleaned
+    end
+  end
+
+  -- 8a. Dosya Detay - "Tümünü Kapat" / "Tümünü Aç" çift okuma temizliği (0 IPC)
+  if setting('fileExpandCollapseState') and item.clickable and item.focusable
+    and (t:find('Tümünü Kapat', 1, true) or t:find('Tümünü Aç', 1, true))
+  then
+    local deduped = t
+      :gsub('Tümünü Kapat%s*,%s*Tümünü Kapat', 'Tümünü Kapat')
+      :gsub('Tümünü Aç%s*,%s*Tümünü Aç', 'Tümünü Aç')
+    if deduped ~= t then
+      return deduped
+    end
+  end
+
+  -- 8b. Dosya Detay - Yeni CELSE "Daralt" / "Genişlet" başlıklarında yer değişikliği (0 IPC)
+  if setting('fileExpandCollapseState') and item.clickable and item.focusable then
+    local trimmed = trim(t)
+    local actionWord, rest = trimmed:match('^(Daralt)%s*,%s*(.+)$')
+    if not actionWord then
+      actionWord, rest = trimmed:match('^(Genişlet)%s*,%s*(.+)$')
+    end
+    if actionWord and rest and rest ~= '' then
+      return rest .. ', ' .. actionWord
     end
   end
 
