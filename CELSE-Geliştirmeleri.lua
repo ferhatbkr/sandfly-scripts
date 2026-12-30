@@ -6,7 +6,7 @@ local manifest = {
   id = 'ferhat.celse-gelistirmeleri',
   name = 'CELSE Geliştirmeleri',
   author = 'Ferhat',
-  version = '1.0.4',
+  version = '1.0.5',
   minApiVersion = 6,
   testedApiVersion = 8,
   homepage = 'https://github.com/ferhatbkr/sandfly-scripts',
@@ -871,10 +871,24 @@ local function rebuildRules()
   end
 
   if setting('fileDocumentActions') then
+    -- Kural A: Yeni eksiz/devre dışı evrak satırları (enabled = false, focusable = false)
+    addRuleSafe({
+      match = {
+        clickable = true,
+        enabled = false,
+        inside = { role = 'list' },
+        has = { contentDescription = 'Görüntüle' },
+      },
+      group = true,
+      state = '',
+      activate = { clickable = true, enabled = true },
+    })
+    -- Kural B: Ekli/etkin evrak satırları (enabled = true, focusable = true)
     addRuleSafe({
       match = {
         clickable = true,
         focusable = true,
+        enabled = true,
         inside = { role = 'list' },
         has = { contentDescription = 'Görüntüle' },
       },
@@ -1010,10 +1024,16 @@ local function handleFocus(item, text)
     end
   end
 
-  -- 7. Dosya Detay - Evrak satırı ("Görüntüle" temizliği + popup Genişletildi/Daraltıldı)
-  if setting('fileDocumentActions') and item.clickable and item.focusable
+  -- 7. Dosya Detay - Evrak satırı ("Görüntüle" ve "devre dışı" temizliği + popup Genişletildi/Daraltıldı)
+  if setting('fileDocumentActions') and item.clickable
     and t:find('Görüntüle', 1, true) and trim(t) ~= 'Görüntüle'
   then
+    if not item.enabled then
+      local parts = collectDocumentRowText(item)
+      if #parts > 0 then
+        return { speak = table.concat(parts, ', ') }
+      end
+    end
     local edited = sf.text.edit(t, { removeParts = { 'Görüntüle' } })
     local cleaned = type(edited) == 'string' and edited or t
     cleaned = trim(cleaned:gsub(',%s*Görüntüle%s*$', ''):gsub('^Görüntüle%s*,%s*', ''))
@@ -1043,9 +1063,9 @@ local function handleFocus(item, text)
   -- 8b. Dosya Detay - Yeni CELSE "Daralt" / "Genişlet" başlıklarında yer değişikliği (0 IPC)
   if setting('fileExpandCollapseState') and item.clickable and item.focusable then
     local trimmed = trim(t)
-    local actionWord, rest = trimmed:match('^(Daralt)%s*,%s*(.+)$')
+    local actionWord, rest = trimmed:match('^(Daralt)[,%s]+(.+)$')
     if not actionWord then
-      actionWord, rest = trimmed:match('^(Genişlet)%s*,%s*(.+)$')
+      actionWord, rest = trimmed:match('^(Genişlet)[,%s]+(.+)$')
     end
     if actionWord and rest and rest ~= '' then
       return rest .. ', ' .. actionWord
@@ -1306,8 +1326,9 @@ local function handleActions(item)
   end
 
   -- 5. Dosya Detay: Evrak satırlarında "Evrakı görüntüle" ve ekli evraklarda "Ekleri göster" / "Ekleri gizle"
-  if setting('fileDocumentActions') and item.clickable and item.focusable
+  if setting('fileDocumentActions') and item.clickable
     and item:find({ contentDescription = 'Görüntüle' }) ~= nil
+    and item:find({ className = 'TextView' }) ~= nil
   then
     actions[#actions + 1] = {
       title = 'Evrakı görüntüle',
