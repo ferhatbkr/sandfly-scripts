@@ -6,7 +6,7 @@ local manifest = {
   id = 'ferhat.celse-gelistirmeleri',
   name = 'CELSE Geliştirmeleri',
   author = 'Ferhat',
-  version = '1.0.5',
+  version = '1.0.6',
   minApiVersion = 6,
   testedApiVersion = 8,
   homepage = 'https://github.com/ferhatbkr/sandfly-scripts',
@@ -357,7 +357,27 @@ local function hasBadgeNumber(item)
   return false
 end
 
+local function moveToggleWordToEnd(s)
+  local trimmed = trim(s)
+  local actionWord, rest = trimmed:match('^(Daralt)[,%s]+(.+)$')
+  if not actionWord then
+    actionWord, rest = trimmed:match('^(Genişlet)[,%s]+(.+)$')
+  end
+  if actionWord and rest and rest ~= '' then
+    return rest .. ', ' .. actionWord, true
+  end
+  return trimmed, false
+end
+
 local function isExpandedAccordion(parent, item)
+  if item then
+    if item:find({ contentDescription = 'Daralt' }) ~= nil then
+      return true
+    end
+    if item:find({ contentDescription = 'Genişlet' }) ~= nil then
+      return false
+    end
+  end
   if not parent or parent.role ~= 'list' or not item then
     return false
   end
@@ -370,7 +390,7 @@ local function isExpandedAccordion(parent, item)
   if nextSib == nil then
     return false
   end
-  return ((not nextSib.clickable) or (not nextSib.enabled)) and ((nextSib.childCount or 0) > 0)
+  return (not nextSib.clickable) and ((nextSib.childCount or 0) > 0)
 end
 
 local function isNotificationListRow(item, parent)
@@ -1037,10 +1057,15 @@ local function handleFocus(item, text)
     local edited = sf.text.edit(t, { removeParts = { 'Görüntüle' } })
     local cleaned = type(edited) == 'string' and edited or t
     cleaned = trim(cleaned:gsub(',%s*Görüntüle%s*$', ''):gsub('^Görüntüle%s*,%s*', ''))
-    if setting('fileExpandCollapseState') and cleaned:match(',%s*%d+$') then
-      local parent = item:parent()
-      if parent and parent.role == 'list' then
-        cleaned = cleaned .. ', ' .. (isExpandedAccordion(parent, item) and 'Genişletildi' or 'Daraltıldı')
+    if setting('fileExpandCollapseState') then
+      local moved, hadToggle = moveToggleWordToEnd(cleaned)
+      if hadToggle then
+        cleaned = moved
+      elseif cleaned:match(',%s*%d+$') then
+        local parent = item:parent()
+        if parent and parent.role == 'list' then
+          cleaned = cleaned .. ', ' .. (isExpandedAccordion(parent, item) and 'Genişletildi' or 'Daraltıldı')
+        end
       end
     end
     if cleaned ~= '' and cleaned ~= trim(t) then
@@ -1062,13 +1087,9 @@ local function handleFocus(item, text)
 
   -- 8b. Dosya Detay - Yeni CELSE "Daralt" / "Genişlet" başlıklarında yer değişikliği (0 IPC)
   if setting('fileExpandCollapseState') and item.clickable and item.focusable then
-    local trimmed = trim(t)
-    local actionWord, rest = trimmed:match('^(Daralt)[,%s]+(.+)$')
-    if not actionWord then
-      actionWord, rest = trimmed:match('^(Genişlet)[,%s]+(.+)$')
-    end
-    if actionWord and rest and rest ~= '' then
-      return rest .. ', ' .. actionWord
+    local moved, hadToggle = moveToggleWordToEnd(t)
+    if hadToggle then
+      return moved
     end
   end
 
@@ -1341,7 +1362,14 @@ local function handleActions(item)
       end,
     }
     if hasBadgeNumber(item) then
-      local expanded = parent and parent.role == 'list' and isExpandedAccordion(parent, item)
+      local expanded = false
+      if item:find({ contentDescription = 'Daralt' }) ~= nil then
+        expanded = true
+      elseif item:find({ contentDescription = 'Genişlet' }) ~= nil then
+        expanded = false
+      elseif parent and parent.role == 'list' then
+        expanded = isExpandedAccordion(parent, item)
+      end
       actions[#actions + 1] = {
         title = expanded and 'Ekleri gizle' or 'Ekleri göster',
         first = true,
